@@ -33,8 +33,11 @@ done
 # Disable Google touch offload co-processor filtering
 # The offload pipeline does edge/grip rejection that blocks swipe gestures
 # from the middle of screen edges (needed for Ubuntu Touch edge gestures)
-echo 0 > /sys/devices/virtual/goog_touch_interface/gti.0/offload_enabled 2>/dev/null
-echo 0 > /sys/devices/virtual/goog_touch_interface/gti.0/v4l2_enabled 2>/dev/null
+# (bluejay's ftm5 driver has no GTI instance, so these nodes may not exist)
+for f in /sys/devices/virtual/goog_touch_interface/gti.0/offload_enabled \
+         /sys/devices/virtual/goog_touch_interface/gti.0/v4l2_enabled; do
+    [ -e "$f" ] && echo 0 > "$f"
+done
 
 # Set a sane value for panel backlight brightness for first-time bootups
 if [ ! -f /var/lib/systemd/backlight/*panel0-backlight ]; then
