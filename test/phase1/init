@@ -1,0 +1,103 @@
+#!/bb/busybox sh
+# Phase 1 test init: Halium kernel + stock first-stage modules, RAM-only.
+# The bootloader concatenates the stock vendor ramdisks (Android first-stage
+# init, /lib/modules, /first_stage_ramdisk/lib/firmware) with this ramdisk;
+# this /init wins.
+# /bin is the stock ramdisk's /system/bin (toybox); keep busybox apart
+/bb/busybox --install -s /bb
+export PATH=/bb:/sbin
+mkdir -p /proc /sys /dev /run /tmp /sbin /mnt
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs -o mode=0755 devtmpfs /dev
+mkdir -p /dev/pts && mount -t devpts devpts /dev/pts
+mount -t tmpfs -o mode=0755 tmpfs /run
+mount -t configfs configfs /sys/kernel/config
+mount -t pstore pstore /sys/fs/pstore 2>/dev/null
+echo 5 > /proc/sys/kernel/printk
+
+LOG=/run/phase1.log
+log() { echo "P1: $*" > /dev/kmsg; echo "$(cut -d' ' -f1 /proc/uptime) $*" >> $LOG; }
+log "init started, kernel $(uname -r)"
+
+# Safety net: return to stock Android if nobody cancels this (rm /run/autoreboot)
+AUTOREBOOT_S=1500
+touch /run/autoreboot
+( sleep $AUTOREBOOT_S; [ -e /run/autoreboot ] && { log "auto reboot to bootloader"; /bb/rebootbl bootloader; } ) &
+
+# Firmware the first-stage modules may ask for
+[ -e /lib/firmware ] || ln -s /first_stage_ramdisk/lib/firmware /lib/firmware
+
+# kmod as in scripts/halium of google-zumapro: move flat /lib/modules to $kver
+kver=$(uname -r)
+if [ ! -e "/lib/modules/$kver" ]; then
+	mv /lib/modules /lib/"$kver"; mkdir /lib/modules; mv /lib/"$kver" /lib/modules/"$kver"
+fi
+M=/lib/modules/$kver
+for t in modprobe depmod insmod rmmod lsmod modinfo; do ln -sf /bb/kmod /sbin/$t; done
+/sbin/depmod -a
+SKIP=" fips140 $(cat /phase1.skip 2>/dev/null | tr '\n' ' ') "
+ok=0; bad=0; n=0
+while read -r line; do
+	set -- $line
+	[ -z "$1" ] && continue
+	[ "$1" = "#" ] && continue
+	name=$(basename "$1" .ko)
+	n=$((n+1))
+	case "$SKIP" in *" $name "*) log "skip $name"; continue;; esac
+	echo "P1: [$n] $name" > /dev/kmsg
+	if /sbin/modprobe -b "$name" > /run/modprobe.out 2>&1; then
+		ok=$((ok+1))
+	else
+		bad=$((bad+1)); log "FAILED $name: $(head -c 300 /run/modprobe.out)"
+	fi
+done < $M/modules.load
+log "modules done: ok=$ok failed=$bad total=$n"
+
+# Block device names
+mkdir -p /dev/block/by-name
+for u in /sys/class/block/*/uevent; do
+	pn=$(sed -n 's/^PARTNAME=//p' "$u"); dn=$(sed -n 's/^DEVNAME=//p' "$u")
+	[ -n "$pn" ] && ln -sf /dev/"$dn" /dev/block/by-name/"$pn"
+done
+log "partitions: $(ls /dev/block/by-name | wc -l) (super: $(readlink /dev/block/by-name/super))"
+
+# USB gadget: NCM + ACM
+udc=""
+for i in $(seq 1 60); do udc=$(ls /sys/class/udc 2>/dev/null | head -1); [ -n "$udc" ] && break; sleep 1; done
+log "udc=$udc"
+G=/sys/kernel/config/usb_gadget/g1
+mkdir -p $G/strings/0x409 $G/configs/c.1/strings/0x409
+echo 0x18d1 > $G/idVendor; echo 0x4ee7 > $G/idProduct
+echo bluejay-halium-p1 > $G/strings/0x409/serialnumber
+echo Halium > $G/strings/0x409/manufacturer
+echo "Pixel 6a Halium test" > $G/strings/0x409/product
+echo "NCM+ACM" > $G/configs/c.1/strings/0x409/configuration
+mkdir -p $G/functions/ncm.usb0 $G/functions/acm.usb0
+ln -s $G/functions/ncm.usb0 $G/configs/c.1/
+ln -s $G/functions/acm.usb0 $G/configs/c.1/
+echo "$udc" > $G/UDC
+sleep 1
+ifn=$(cat $G/functions/ncm.usb0/ifname 2>/dev/null); [ -z "$ifn" ] && ifn=usb0
+ifconfig "$ifn" 192.168.2.15 netmask 255.255.255.0 up
+cat > /run/udhcpd.conf <<EOF
+start 192.168.2.20
+end 192.168.2.90
+interface $ifn
+lease_file /run/udhcpd.leases
+option subnet 255.255.255.0
+EOF
+touch /run/udhcpd.leases
+udhcpd /run/udhcpd.conf
+telnetd -l /bb/sh -p 23
+nc -ll -p 2323 -e /bb/sh &
+log "usb: $ifn $(cat /sys/class/udc/$udc/state 2>/dev/null); telnet 192.168.2.15"
+
+# Shell on the ACM port too
+( while true; do [ -e /dev/ttyGS0 ] && setsid sh -c 'exec sh -i </dev/ttyGS0 >/dev/ttyGS0 2>&1'; sleep 2; done ) &
+
+# Heartbeat every 30 s
+while true; do
+	echo "P1: HB up=$(cut -d' ' -f1 /proc/uptime) load=$(cut -d' ' -f1-3 /proc/loadavg)" > /dev/kmsg
+	sleep 30
+done

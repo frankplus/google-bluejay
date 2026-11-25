@@ -1,0 +1,8 @@
+# Masks /lib/udev/rules.d/80-drivers.rules in the initrd.
+#
+# udev loads a driver as soon as its MODALIAS uevent appears, which races the
+# modules.load loop in scripts/halium: trusty-virtio can land before
+# trusty-ipc, leaving virtio0 offline and the Trusty stack dead.
+#
+# Everything the initrd needs is in modules.load, and the rootfs udev
+# coldplugs again after switch_root.

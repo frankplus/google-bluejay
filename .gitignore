@@ -1,0 +1,7 @@
+build/
+workdir/
+out/
+*.img
+rsa4096_*.pem
+test/tools/rebootbl
+*.log
