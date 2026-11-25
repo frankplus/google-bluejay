@@ -1,0 +1,19 @@
+bluejay:
+  Name: bluejay
+  PrettyName: Google Pixel 6a
+  Vendor: Google
+  DeviceType: phone
+  GridUnit: 21
+  SupportedOrientations:
+    - Portrait
+    - InvertedPortrait
+    - Landscape
+    - InvertedLandscape
+  PrimaryOrientation: Portrait
+  OfonoPlugin: binder
+  RepowerdScriptPerfBoostLowPower:
+    - /usr/libexec/repowerd/suspend
+  RepowerdScriptPerfBoostInteractive:
+    - /usr/libexec/repowerd/interactive
+  RepowerdScriptPerfBoostSustained:
+    - /usr/libexec/repowerd/sustained

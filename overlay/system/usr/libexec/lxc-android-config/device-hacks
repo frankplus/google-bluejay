@@ -1,0 +1,42 @@
+#!/bin/sh
+
+# device-hacks for the Pixel 6a (bluejay, gs101) - Halium 16 / stock Android 17 vendor
+# Derived from the google-zumapro (Pixel 9) port.
+
+# Android 16 ashmem requires /dev/ashmem<boot_id> but kernel only creates /dev/ashmem
+# Create symlink on host and in Android container
+BOOT_ID=$(cat /proc/sys/kernel/random/boot_id)
+if [ -c /dev/ashmem ] && [ ! -e "/dev/ashmem${BOOT_ID}" ]; then
+    ln -sf /dev/ashmem "/dev/ashmem${BOOT_ID}"
+fi
+lxc-attach -n android --clear-env -- /system/bin/ln -sf /dev/ashmem "/dev/ashmem${BOOT_ID}"
+
+# Mask system libc++/libdmabufheap with vendor copies so hybris loads libs matching
+# Mali. Without this libGLES_mali.so cannot resolve std::__1::__hash_memory, Mir
+# finds no EGL implementation and the compositor aborts.
+# Bind mounts, not symlinks: the container linker rejects symlinks into /vendor
+# (breaks vold -> trusty panic).
+mount -o bind /android/vendor/lib64/libc++.so /android/system/lib64/libc++.so
+mount -o bind /android/vendor/lib64/libdmabufheap.so /android/system/lib64/libdmabufheap.so
+
+# DMA-BUF heaps need write access for Codec2 buffer allocation
+# Both host and container need this
+chmod 666 /dev/dma_heap/system /dev/dma_heap/system-uncached /dev/dma_heap/video_system /dev/dma_heap/video_system-uncached 2>/dev/null
+lxc-attach -n android --clear-env -- /system/bin/chmod 666 /dev/dma_heap/system /dev/dma_heap/system-uncached /dev/dma_heap/video_system /dev/dma_heap/video_system-uncached 2>/dev/null
+
+# Wait for vendor init to finish bringing up devices, otherwise the sysfs
+# nodes may not exist yet or get re-enabled afterwards
+while [ "$(getprop vendor.all.devices.ready 2>/dev/null)" != "1" ]; do
+    sleep 1
+done
+
+# Disable Google touch offload co-processor filtering
+# The offload pipeline does edge/grip rejection that blocks swipe gestures
+# from the middle of screen edges (needed for Ubuntu Touch edge gestures)
+echo 0 > /sys/devices/virtual/goog_touch_interface/gti.0/offload_enabled 2>/dev/null
+echo 0 > /sys/devices/virtual/goog_touch_interface/gti.0/v4l2_enabled 2>/dev/null
+
+# Set a sane value for panel backlight brightness for first-time bootups
+if [ ! -f /var/lib/systemd/backlight/*panel0-backlight ]; then
+    echo 3000 > /sys/class/backlight/panel0-backlight/brightness
+fi

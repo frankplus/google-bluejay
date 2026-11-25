@@ -1,0 +1,29 @@
+#!/bin/bash
+
+source /usr/libexec/repowerd/common
+
+PID=
+
+function signal_handler {
+    kill -SIGTERM $PID
+}
+
+trap signal_handler SIGTERM SIGINT
+
+$(while [ true ]; do
+    # long sleep
+    change_freeze_state freeze $session_slice
+    sleep 5s
+
+    # short wakeup
+    change_freeze_state thaw $session_slice
+    sleep 1.5s
+done) &
+
+PID=$!
+wait $PID
+PID=
+
+change_freeze_state thaw $session_slice
+
+exit 0

@@ -1,0 +1,111 @@
+# Slice that groups regular user applications
+app_slice="app.slice"
+
+# A slice for our system-provided session services
+session_slice="session.slice"
+
+# Slice for user-installed background services
+background_slice="background.slice"
+
+# Employ a dynamic service which regularly freezes & thaws
+# services in the user's session.slice
+session_wakeup_helper="bluejay-session-wakeup.service"
+
+# Convenience function for systemctl --user from root
+systemctl_user() {
+    user="$1"
+    args="$2"
+
+    systemd-run --no-ask-password --uid=$user --collect --wait \
+        --quiet --slice system.slice --service-type oneshot \
+        -E DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$user/bus \
+        -p LogLevelMax=err \
+        systemctl --user $args
+}
+
+# Determine a unit's cgroup
+systemd_user_manager_cgroup() {
+    user="$1"
+
+    # The slices we care about are direct descendants of the user's session manager
+    userManager="user@${user}.service"
+    path=$(systemctl show $userManager -p ControlGroup --value)
+
+    [ -z "$path" ] && return
+
+    echo "/sys/fs/cgroup/$path"
+}
+
+# Freeze all units contained in a particular slice
+change_freeze_state() {
+    state=$1
+    slice=$2
+
+    for u in $(ls /run/user/); do
+        path=$(systemd_user_manager_cgroup $u)/$slice
+        units=""
+
+        [ -z "$path" ] && continue
+
+        for s in $path/*.service; do
+            [ ! -e "$s" ] && continue
+            service=$(basename $s)
+            [ -z "$service" ] && continue
+
+            units="$units $service "
+        done
+
+        [ -z "$units" ] && continue
+
+        unique_units=$(echo $units | sed "s/ /\n/g" | sort - | uniq -u)
+        systemctl_user $u "$state $unique_units"
+    done
+}
+
+# Adjust CPU utilization
+adjust_uclamp() {
+    min=$1
+    max=$2
+
+    [ "$min" = "max" ] && min=100
+    [ "$max" = "max" ] && max=100
+
+    for u in $(ls /run/user/); do
+        app_path=$(systemd_user_manager_cgroup $u)/$app_slice
+        if [ ! -z "$app_path" ]; then
+            [ -f $app_path/cgroup.subtree_control ] && \
+            ! grep -q cpu $app_path/cgroup.subtree_control && \
+                echo "+cpu" >> $app_path/cgroup.subtree_control
+
+            [ -f $app_path/cpu.uclamp.max ] && \
+                echo $max > $app_path/cpu.uclamp.max
+
+            [ -f $app_path/cpu.uclamp.min ] && \
+                echo $min > $app_path/cpu.uclamp.min
+        fi
+
+        session_path=$(systemd_user_manager_cgroup $u)/$session_slice
+        if [ ! -z "$session_path" ]; then
+            [ -f $session_path/cgroup.subtree_control ] && \
+            ! grep -q cpu $session_path/cgroup.subtree_control && \
+                echo "+cpu" >> $session_path/cgroup.subtree_control
+
+            [ -f $session_path/cpu.uclamp.max ] && \
+                echo $max > $session_path/cpu.uclamp.max
+            [ -f $session_path/cpu.uclamp.min ] && \
+                echo $min > $session_path/cpu.uclamp.min
+        fi
+
+        background_path=$(systemd_user_manager_cgroup $u)/$background_slice
+        if [ ! -z "$background_path" ]; then
+            [ -f $background_path/cgroup.subtree_control ] && \
+            ! grep -q cpu $background_path/cgroup.subtree_control && \
+                echo "+cpu" >> $background_path/cgroup.subtree_control
+
+            [ -f $background_path/cpu.uclamp.max ] && \
+                echo "$(( ($max / 5) * 3 ))" > $background_path/cpu.uclamp.max
+            [ -f $background_path/cpu.uclamp.min ] && \
+                echo "$(( ($min / 5) * 3 ))" > $background_path/cpu.uclamp.min
+        fi
+    done
+}

@@ -1,0 +1,10 @@
+#!/bin/bash
+
+source /usr/libexec/repowerd/common
+
+# Adjust CPU utilization to a less-wasteful profile
+uclamp_max_sust=70
+uclamp_min_sust=10
+adjust_uclamp $uclamp_min_sust $uclamp_max_sust
+
+exit 0

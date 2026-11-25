@@ -1,0 +1,22 @@
+#!/bin/bash
+
+source /usr/libexec/repowerd/common
+
+systemctl kill -s SIGTERM \
+    $session_wakeup_helper --wait 2>/dev/null
+
+# Userspace freezer hooked up to screen state
+# Only the app.slice gets frozen
+#if [ -e /run/repowerd/frozen ]; then
+#    change_freeze_state thaw $app_slice && \
+#        rm /run/repowerd/frozen
+#fi
+
+# Ramp up CPU utilization during interactivity
+# for both app.slice & session.slice, and give
+# background.slice 3 fifths of the same value.
+uclamp_max_perf=max
+uclamp_min_perf=max
+adjust_uclamp $uclamp_min_perf $uclamp_max_perf
+
+exit 0

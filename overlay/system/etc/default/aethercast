@@ -1,0 +1,16 @@
+## The main control interface for WIDI discovery and Miracast modesetting purposes
+AETHERCAST_DRIVER_CMD_IFACE=wlan1
+
+## Interface to upload firmware for
+AETHERCAST_DEDICATED_P2P_INTERFACE=wlan1
+
+## Set a specific resolution
+AETHERCAST_FORCE_RESOLUTION=1920x1080p60
+
+## Set Interval at which IFrames are sent in seconds
+## Can be -1 (disabled) 0 (all keyframes) or (2 * Framerate) up to (5 * Framerate)
+# AETHERCAST_I_FRAME_INTERVAL=30
+
+# Pixel-specific hacks for libhybris linking
+GLIBC_TUNABLES=glibc.rtld.optional_static_tls=4096
+HYBRIS_LD_LIBRARY_PATH=/vendor/lib64/hw

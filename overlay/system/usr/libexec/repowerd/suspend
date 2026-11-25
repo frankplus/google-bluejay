@@ -1,0 +1,28 @@
+#!/bin/bash
+
+source /usr/libexec/repowerd/common
+
+# Userspace freezer triggering instead of system suspend
+#if [ ! -e /run/repowerd/frozen ]; then
+#    change_freeze_state freeze $app_slice && \
+#        touch /run/repowerd/frozen
+#fi
+
+# Reduce CPU utilization limits while suspended
+uclamp_max_susp=30
+uclamp_min_susp=0
+adjust_uclamp $uclamp_min_susp $uclamp_max_susp
+
+# Issue a wakeup call to user session units on a regular interval
+#systemd-run \
+#    --service-type simple \
+#    --slice system.slice \
+#    --unit $session_wakeup_helper \
+#    --no-block \
+#    --collect \
+#    --quiet \
+#    --no-ask-password \
+#    -p LogLevelMax=err \
+#    /usr/libexec/repowerd/session-wakeup
+
+exit 0

@@ -1,0 +1,2 @@
+# Don't fail on creation of libsuspend backend
+REPOWERD_MOCKSUSPEND=1
