@@ -1,0 +1,14 @@
+# The Halium kernel builds rfkill and bluetooth in (CONFIG_RFKILL=y, CONFIG_BT=y);
+# stock GKI has them as modules. Every vendor_dlkm module whose modules.dep lists
+# rfkill.ko therefore fails under Android's modprobe (rfkill.ko: "exports duplicate
+# symbol rfkill_alloc"), which leaves out WiFi (cfg80211, bcmdhd4389), the
+# Bluetooth driver (nitrous) and NFC. Load them directly once insmod.sh is done;
+# all their other dependencies are loaded by then.
+on property:vendor.all.modules.ready=1
+    insmod /vendor/lib/modules/cfg80211.ko
+    insmod /vendor/lib/modules/mac80211.ko
+    insmod /vendor/lib/modules/nfc.ko
+    insmod /vendor/lib/modules/nitrous.ko
+    insmod /vendor/lib/modules/bcmdhd4389.ko
+    chown wifi wifi /sys/module/bcmdhd/parameters/nvram_path
+    chown wifi wifi /sys/module/bcmdhd/parameters/firmware_path
