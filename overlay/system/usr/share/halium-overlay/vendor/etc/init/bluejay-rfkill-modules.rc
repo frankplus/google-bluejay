@@ -3,7 +3,8 @@
 # rfkill.ko therefore fails under Android's modprobe (rfkill.ko: "exports duplicate
 # symbol rfkill_alloc"), which leaves out WiFi (cfg80211, bcmdhd4389), the
 # Bluetooth driver (nitrous) and NFC. Load them directly once insmod.sh is done;
-# all their other dependencies are loaded by then.
+# all their other dependencies are loaded by then. The nodes they create appear
+# after the early-boot/post-fs-data chowns in init.gs101.rc, so repeat those.
 on property:vendor.all.modules.ready=1
     insmod /vendor/lib/modules/cfg80211.ko
     insmod /vendor/lib/modules/mac80211.ko
@@ -12,3 +13,7 @@ on property:vendor.all.modules.ready=1
     insmod /vendor/lib/modules/bcmdhd4389.ko
     chown wifi wifi /sys/module/bcmdhd/parameters/nvram_path
     chown wifi wifi /sys/module/bcmdhd/parameters/firmware_path
+    chown bluetooth system /sys/devices/platform/odm/odm:btbcm/rfkill/rfkill0/state
+    chown bluetooth system /proc/bluetooth/sleep/btwake
+    chown bluetooth system /proc/bluetooth/sleep/lpm
+    chown bluetooth system /proc/bluetooth/sleep/btwrite
