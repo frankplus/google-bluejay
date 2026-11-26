@@ -1,0 +1,10 @@
+[Unit]
+Description=Restart bluebinder after a Bluetooth HAL crash (Pixel 6a)
+After=bluebinder.service
+
+[Service]
+ExecStart=/usr/libexec/bluejay/bluebinder-watch
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

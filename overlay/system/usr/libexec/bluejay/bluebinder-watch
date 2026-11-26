@@ -1,0 +1,22 @@
+#!/bin/sh
+# Restart bluebinder when the Bluetooth HAL dies.
+#
+# bluebinder 1.0.19 reconnects to the restarted HAL in binder_remote_died()
+# and then calls close() on it without initialize(). Pixel's bcmbtlinux
+# aborts on close() before initialize() (empty std::function in
+# BluetoothHci::close(), bad_function_call), so a single HAL death became
+# an endless crash loop. A fresh bluebinder waits for the HAL
+# (bluejay-wait.conf) and initializes it instead.
+last=0
+journalctl -f -n 0 -o cat -u bluebinder.service | while read -r line; do
+	case "$line" in
+	*"Remote has died"*)
+		now=$(date +%s)
+		[ $((now - last)) -lt 20 ] && continue
+		last=$now
+		echo "Bluetooth HAL died, restarting bluebinder"
+		sleep 2
+		systemctl restart bluebinder.service
+		;;
+	esac
+done
