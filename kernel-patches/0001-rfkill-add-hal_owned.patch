@@ -1,0 +1,107 @@
+From: Francesco Pham <pham.francesco@gmail.com>
+Subject: [PATCH] rfkill: add hal_owned= to keep HAL-owned switches out of type-wide changes
+
+On Halium the Android Bluetooth HAL owns the controller's rfkill switch
+(Pixel nitrous_bluetooth) and powers the chip through its state attribute.
+A type-wide block from the Linux side (Bluetooth toggle, flight mode) hit
+that switch too and cut power under the HAL. The HAL then read garbage
+from the UART and aborted. The Linux stack's own switch (the bluebinder
+vhci hci0) still gets the type-wide change, and the HAL is shut down
+through it.
+
+rfkill.hal_owned= takes a comma-separated list of rfkill names that
+CHANGE_ALL, rfkill_switch_all(), EPO and the global-state sync at
+registration leave alone. Per-index changes still apply. struct rfkill is
+private to core.c, so the KMI does not change.
+
+Signed-off-by: Francesco Pham <pham.francesco@gmail.com>
+---
+diff --git a/net/rfkill/core.c b/net/rfkill/core.c
+index dac4fdc74..20e5bc124 100644
+--- a/net/rfkill/core.c
++++ b/net/rfkill/core.c
+@@ -112,6 +112,33 @@ static struct {
+ 	bool cur, sav;
+ } rfkill_global_states[NUM_RFKILL_TYPES];
+ 
++/*
++ * Halium: switches owned by an Android HAL. The HAL powers the radio through
++ * the switch's own state attribute; a type-wide block from the Linux side
++ * (Bluetooth toggle, flight mode) would cut power under the HAL and crash it.
++ * The Linux stack's own switch for the same radio (e.g. the vhci hci0) still
++ * gets the type-wide change and the HAL is shut down through it.
++ */
++static char *rfkill_hal_owned;
++module_param_named(hal_owned, rfkill_hal_owned, charp, 0444);
++MODULE_PARM_DESC(hal_owned,
++		 "Comma-separated rfkill names left out of type-wide changes");
++
++static bool rfkill_is_hal_owned(const struct rfkill *rfkill)
++{
++	const char *p = rfkill_hal_owned;
++	size_t len = strlen(rfkill->name);
++
++	while (p && *p) {
++		const char *end = strchrnul(p, ',');
++
++		if (end - p == len && !strncmp(p, rfkill->name, len))
++			return true;
++		p = *end ? end + 1 : end;
++	}
++	return false;
++}
++
+ static bool rfkill_epo_lock_active;
+ 
+ 
+@@ -402,6 +429,8 @@ static void __rfkill_switch_all(const enum rfkill_type type, bool blocked)
+ 	list_for_each_entry(rfkill, &rfkill_list, node) {
+ 		if (rfkill->type != type && type != RFKILL_TYPE_ALL)
+ 			continue;
++		if (rfkill_is_hal_owned(rfkill))
++			continue;
+ 
+ 		rfkill_set_block(rfkill, blocked);
+ 	}
+@@ -451,7 +480,8 @@ void rfkill_epo(void)
+ 
+ 	rfkill_epo_lock_active = true;
+ 	list_for_each_entry(rfkill, &rfkill_list, node)
+-		rfkill_set_block(rfkill, true);
++		if (!rfkill_is_hal_owned(rfkill))
++			rfkill_set_block(rfkill, true);
+ 
+ 	for (i = 0; i < NUM_RFKILL_TYPES; i++) {
+ 		rfkill_global_states[i].sav = rfkill_global_states[i].cur;
+@@ -1039,7 +1069,8 @@ static void rfkill_sync_work(struct work_struct *work)
+ 
+ 	mutex_lock(&rfkill_global_mutex);
+ 	cur = rfkill_global_states[rfkill->type].cur;
+-	rfkill_set_block(rfkill, cur);
++	if (!rfkill_is_hal_owned(rfkill))
++		rfkill_set_block(rfkill, cur);
+ 	mutex_unlock(&rfkill_global_mutex);
+ }
+ 
+@@ -1092,7 +1123,8 @@ int __must_check rfkill_register(struct rfkill *rfkill)
+ #ifdef CONFIG_RFKILL_INPUT
+ 		bool soft_blocked = !!(rfkill->state & RFKILL_BLOCK_SW);
+ 
+-		if (!atomic_read(&rfkill_input_disabled))
++		if (!atomic_read(&rfkill_input_disabled) &&
++		    !rfkill_is_hal_owned(rfkill))
+ 			__rfkill_switch_all(rfkill->type, soft_blocked);
+ #endif
+ 	}
+@@ -1281,8 +1313,9 @@ static ssize_t rfkill_fop_write(struct file *file, const char __user *buf,
+ 	case RFKILL_OP_CHANGE_ALL:
+ 		rfkill_update_global_state(ev.type, ev.soft);
+ 		list_for_each_entry(rfkill, &rfkill_list, node)
+-			if (rfkill->type == ev.type ||
+-			    ev.type == RFKILL_TYPE_ALL)
++			if ((rfkill->type == ev.type ||
++			     ev.type == RFKILL_TYPE_ALL) &&
++			    !rfkill_is_hal_owned(rfkill))
+ 				rfkill_set_block(rfkill, ev.soft);
+ 		ret = 0;
+ 		break;
