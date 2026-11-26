@@ -1,0 +1,31 @@
+Description: Send setupDataCall_1_6 safe_union args as buffer objects
+ OptionalSliceInfo and OptionalTrafficDescriptor are HIDL safe_unions and
+ must be written as (zeroed, "noinit") buffer objects. Writing them as inline
+ int8 values makes the rild HIDL stub reject the transaction, so data call
+ setup on radio@1.6 never completes (seen on Pixel 6a, Exynos rild).
+Author: Francesco Pham <pham.francesco@gmail.com>
+
+--- a/src/binder_data.c	2026-11-26 18:02:32.302189426 +0100
++++ b/src/binder_data.c	2026-11-26 18:02:32.322468591 +0100
+@@ -2309,8 +2309,19 @@
+     binder_data_api_write_setup_data_call_args_hidl_1_5(args, setup, config,
+         tech);
+     gbinder_writer_append_int32(args, 0);    /* pduSessionId */
+-    gbinder_writer_append_int8(args, 0);     /* sliceInfoAvailable */
+-    gbinder_writer_append_int8(args, 0);     /* trafficDescriptorAvailable */
++
++    /*
++     * OptionalSliceInfo and OptionalTrafficDescriptor are safe_unions,
++     * which HIDL passes as buffer objects like any other struct, not as
++     * inline bytes. Send them in the "noinit" state: an all-zero buffer
++     * of the C++ size (24 = 4 + SliceInfo, 56 = 8 + TrafficDescriptor).
++     * With inline bytes the HIDL stub in rild fails to parse the call,
++     * drops it, and the data call setup never gets a response.
++     */
++    gbinder_writer_append_buffer_object(args,
++        gbinder_writer_malloc0(args, 24), 24);  /* sliceInfo */
++    gbinder_writer_append_buffer_object(args,
++        gbinder_writer_malloc0(args, 56), 56);  /* trafficDescriptor */
+     gbinder_writer_append_bool(args, TRUE);  /* matchAllRuleAllowed */
+ }
+ 
