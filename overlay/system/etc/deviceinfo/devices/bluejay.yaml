@@ -17,3 +17,4 @@ bluejay:
     - /usr/libexec/repowerd/interactive
   RepowerdScriptPerfBoostSustained:
     - /usr/libexec/repowerd/sustained
+  PulseaudioModulesDroid_ExtraCardArgs: "config=/run/bluejay-audio/audio_policy_configuration.xml"

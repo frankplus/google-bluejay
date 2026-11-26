@@ -1,0 +1,13 @@
+[Unit]
+Description=Pixel 6a audio setup for PulseAudio (16-bit policy, headset switch)
+After=mount-android-partitions.service
+Requires=mount-android-partitions.service
+Before=lightdm.service
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/bluejay/audio-prep
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

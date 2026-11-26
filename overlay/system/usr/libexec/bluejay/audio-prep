@@ -1,0 +1,25 @@
+#!/bin/sh
+# Prepare the Pixel 6a audio stack for pulseaudio-modules-droid.
+#
+# 1. The vendor audio_policy_configuration.xml offers only AUDIO_FORMAT_PCM_FLOAT
+#    on the "primary output" and "deep buffer" mix ports. pulseaudio-modules-droid
+#    has no float support ("Couldn't find compatible configuration for mix port"),
+#    and the gs101 HAL also opens these ports at 16-bit. Write a copy with
+#    PCM_16_BIT to /run; PulseAudio reads it through the
+#    PulseaudioModulesDroid_ExtraCardArgs config= in bluejay.yaml.
+# 2. Keep a headset-switch input device alive (see tools/headset-switch.c).
+set -e
+SRC=/android/vendor/etc
+DST=/run/bluejay-audio
+mkdir -p "$DST"
+for f in "$SRC"/audio_policy_configuration.xml \
+         "$SRC"/bluetooth_audio_policy_configuration_7_0.xml \
+         "$SRC"/r_submix_audio_policy_configuration.xml \
+         "$SRC"/audio_policy_volumes.xml \
+         "$SRC"/default_volume_tables.xml; do
+	[ -e "$f" ] && cp "$f" "$DST"/
+done
+sed -i '/<mixPort name="\(primary output\|deep buffer\)"/,/<\/mixPort>/ s/AUDIO_FORMAT_PCM_FLOAT/AUDIO_FORMAT_PCM_16_BIT/' \
+	"$DST"/audio_policy_configuration.xml
+chmod -R a+rX "$DST"
+exec /usr/libexec/bluejay/headset-switch
