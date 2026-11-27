@@ -1,0 +1,4 @@
+
+require version-baseband=g5123b-145971-260414-B-15201439
+require board=bluejay
+require version-bootloader=bluejay-17.0-15199431
