@@ -486,3 +486,11 @@ GTI offload nodes on bluejay. Touch input has not been verified by hand yet.
 - `fastboot flash boot_b work/images/halium-boot-rfkill.img` (md5 2fec7a17…, the image booted with `fastboot boot` since 2026-11-26), then `fastboot reboot`. Only `boot_b` was written. vbmeta stays stock; `boot` is a chained partition, so the unlocked bootloader accepts the testkey-signed image (orange state).
 - Result: UT boots by itself from flash. ssh came up 86 s after `fastboot reboot`, `rfkill.hal_owned` is on the cmdline, slot `_b`, the Lomiri greeter runs, WiFi connects, hci0 is UP. The failed units are the usual three (apparmor, biometryd, console-setup). The SIM was removed for this boot, so the modem/data autoconnect check is still open.
 - Rollback: `fastboot flash boot_b work/stock/boot.img` (md5 5fc76c03…, identical to `boot.img` in the factory zip). `fastboot boot <img>` still works for testing new kernels without touching the flashed one.
+
+### 2026-11-27 — Repository published; clean-clone build verified
+- Published as `github.com/frankplus/google-bluejay` (private for now). Before the first push, `libcamera_metadata.so` (Google binary) and the debug `authorized_keys` were removed from the history. `tools/extract-stock-blobs.sh` regenerates the library from the factory image, and the debug overlay takes `DEBUG_SSH_PUBKEY`.
+- All inputs are pinned (`PINNED-INPUTS.md`): build tools and kernel commits, UBports packaging commits, CI builds and archive key by SHA-256. GitLab serves the pinned kernel commit with a shallow fetch.
+- Clean clone, README steps 1–5: about 50 min. Most of it is the arm64 radio package build under qemu; the kernel takes about 8 min.
+  - `boot.img`: same header and cmdline, identical ramdisk contents, identical kernel config and `Module.symvers`. The kernel bytes differ only in ThinLTO `.llvm.<hash>` symbol suffixes, which depend on the build directory.
+  - `ubuntu.img`: every file changed by hand on the phone since the first flash is byte-identical in the new image, including the radio@1.6 binaries. Only the package changelogs differ (build date), and `/etc/fstab`, which the initramfs rewrites at boot.
+  - The new image has not been flashed yet.
