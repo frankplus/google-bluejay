@@ -9,7 +9,8 @@
 #   - local versions 1.6.7+radio16-0ubports1~bluejay1 and
 #     1.1.42+radio16-0ubports1~bluejay2.
 #
-# usage: build.sh <workdir>   (needs git, docker and qemu-user binfmt for arm64)
+# usage: build.sh <workdir>   (needs git, curl, docker and qemu-user binfmt for arm64)
+# Output: <workdir>/*.deb, for EXTRA_DEBS in tools/mk-ubuntu-img.sh.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 W=${1:?workdir}
@@ -18,8 +19,13 @@ mkdir -p "$W"; cd "$W"
 [ -d ofono-binder-plugin ] || git clone -b radio_1_6 https://github.com/mer-hybris/ofono-binder-plugin.git
 (cd libgbinder-radio && git checkout -q 71bfadff94)
 (cd ofono-binder-plugin && git checkout -q 1f3d296bc6)
+# UBports packaging (debian/ only), branch ubports/latest at these commits
+UB_REV_libgbinder_radio=cd636f2871b5b1356e6c53b67c457e406c4ac2c6
+UB_REV_ofono_binder_plugin=3d2afb0b64ad257e055a4be53b659debf3804f85
 for r in libgbinder-radio ofono-binder-plugin; do
     [ -d ub-$r ] || git clone -q https://gitlab.com/ubports/development/core/packaging/$r.git ub-$r
+    eval rev=\$UB_REV_$(echo $r | tr - _)
+    git -C ub-$r checkout -q "$rev"
     rm -rf b-$r; cp -a $r b-$r; rm -rf b-$r/.git b-$r/debian; cp -a ub-$r/debian b-$r/
 done
 sed -i '/0008-Watch-IRadioConfig/d' b-ofono-binder-plugin/debian/patches/series
@@ -47,5 +53,7 @@ dpkg-buildpackage -us -uc -b > /src/ofono-binder-plugin.build.log 2>&1
 ls -la /src/*.deb
 IN
 chmod +x inner.sh
-[ -f ubports.gpg ] || { echo "copy /etc/apt/trusted.gpg.d/ubports.gpg from the phone to $W"; exit 1; }
+# repo.ubports.com signing key (same file as /etc/apt/trusted.gpg.d/ubports.gpg on the phone)
+[ -f ubports.gpg ] || curl -fsSL -o ubports.gpg http://repo.ubports.com/keyring.gpg
+echo "b9834f239d7eef9c919292b454f4ecb5098b969704cdc6ea91d5ccc652bce0ca  ubports.gpg" | sha256sum -c
 docker run --rm --platform linux/arm64 -v "$PWD":/src ubuntu:24.04 /src/inner.sh
