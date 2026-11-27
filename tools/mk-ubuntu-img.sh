@@ -4,6 +4,11 @@
 #
 # usage: tools/mk-ubuntu-img.sh <rootfs.tar.gz> <halium_halium_arm64.tar.xz> <device_bluejay.tar.xz> <out.img> [debug-overlay-dir]
 #
+# Environment:
+#   EXTRA_DEBS        .deb files installed over the rootfs (tools/install-debs.py),
+#                     e.g. the radio@1.6 packages from packages/radio16/build.sh
+#   DEBUG_SSH_PUBKEY  public key file for root ssh; only with test/rootfs-debug
+#
 # Same steps as build/prepare-fake-ota.sh (devel-flashable): rootfs, then the
 # Halium generic tarball, the device tarball and a version tarball, each
 # unpacked over system/; partitions/ is dropped.
@@ -12,6 +17,8 @@ set -e
 
 ROOTFS="$(realpath "$1")"; HALIUM="$(realpath "$2")"; DEVICE="$(realpath "$3")"; OUT="$(realpath -m "$4")"
 DEBUG_OVERLAY="${5:+$(realpath "$5")}"
+EXTRA_DEBS="$(for d in $EXTRA_DEBS; do realpath "$d"; done)"
+[ -n "$DEBUG_SSH_PUBKEY" ] && DEBUG_SSH_PUBKEY="$(realpath "$DEBUG_SSH_PUBKEY")"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 . "$HERE/deviceinfo"
 SIZE="${deviceinfo_system_partition_size:-4500M}"
@@ -33,6 +40,10 @@ for t in "$HALIUM" "$DEVICE"; do
 	echo "unpacking $t"
 	xzcat "$t" | tar --numeric-owner -xf - --exclude='partitions*'
 done
+if [ -n "$EXTRA_DEBS" ]; then
+	# shellcheck disable=SC2086
+	python3 "$HERE/tools/install-debs.py" system $EXTRA_DEBS
+fi
 # UBports CI names it system.img in some builds
 [ -e system/var/lib/lxc/android/system.img ] && \
 	mv system/var/lib/lxc/android/system.img system/var/lib/lxc/android/android-rootfs.img
