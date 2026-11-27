@@ -70,5 +70,7 @@ for deb in debs:
     stanzas.append(entry)
     print(f'installed {pkg} {field(ctl, "Version")}')
 
+# dpkg keeps the database sorted by package name
+stanzas.sort(key=lambda s: (field(s, 'Package'), field(s, 'Architecture') or ''))
 with open(status_path, 'w') as f:
     f.write('\n\n'.join(stanzas) + '\n')
