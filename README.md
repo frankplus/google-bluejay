@@ -49,7 +49,7 @@ The full bring-up log, with root causes, is in
 
 The kernel loads the 203 stock first-stage modules from `vendor_boot`, and the
 Android 17 vendor partition loads the rest. All 318 stock modules match the
-kernel's KMI (`tools/kmi-check.py`). The Halium 16 Android system runs in an
+kernel's KMI (`tools/kmi-check.py` against `kmi/stock-module-versions.tsv`). The Halium 16 Android system runs in an
 LXC container next to the stock vendor services. Ubuntu Touch reaches the HALs
 through libhybris and binder. `boot` is a chained AVB partition, so the
 unlocked bootloader starts the test-key-signed image in orange state with the
@@ -63,7 +63,8 @@ Only slot `b` has been tested.
 |---|---|
 | `deviceinfo` | Device, kernel and boot image parameters for the build tools |
 | `build.sh` | Kernel, `boot.img` and the device tarball, at pinned commits |
-| `kernel-patches/` | Kernel patches applied before the build (rfkill `hal_owned` for the BT HAL) |
+| `kernel-patches/` | Kernel patches applied before the build (rfkill `hal_owned`, vhci `no_suspend_notifier`, `pm_no_vt_switch`) |
+| `kmi/` | What the stock modules import and export, for the KMI check without the factory image |
 | `ramdisk-overlay/` | Additions to the Halium initramfs (slot detection, module loading) |
 | `overlay/system/` | Files for the rootfs: systemd units and drop-ins, ofono, PulseAudio, repowerd, usb-moded, lxc-android-config hooks |
 | `overlay/system/usr/share/halium-overlay/` | Files bind-mounted into the Android container (vendor init rc, linker config, `libcamera_metadata.so`) |
