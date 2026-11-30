@@ -1,0 +1,15 @@
+# base: 0.5.0+0~20260910085057.5+ubports24.04.2~1.gbp0bd07c
+aefe2abd76e1c7f8b859c4b529ab0b0e  Components/UDFPSDimmer.qml
+1df02e2d1b83e962fa95d18d1761e4fa  Components/UDFPSDimmer.qml
+6c643a845526912f5634c9e66a654d38  Greeter/CoverPage.qml
+bc183e4fc655d2fbc146aef52ef4d122  Greeter/CoverPage.qml
+014bcd27b77694c887eae081359c1e7d  Greeter/Greeter.qml
+f3438f8b4f42b1b8fbcb5d69e125fa04  Greeter/Greeter.qml
+8e29b6e45b2a560c5d14936a7bb1af41  Greeter/GreeterView.qml
+6a86afdda5b790e57017596045b29a19  Greeter/GreeterView.qml
+absent  Greeter/UDFPSensorIcon.qml
+4a07bddd626931344ae348491a3aba42  Greeter/UDFPSensorIcon.qml
+absent  Greeter/graphics/fingerprint.svg
+b0140f98ef16a797bfca3429f97bb341  Greeter/graphics/fingerprint.svg
+17d9641658c0757a57cd7cb97ec97372  Shell.qml
+00d1d5ac09eedb2fcb5ef1aa9327ec32  Shell.qml

@@ -1,0 +1,13 @@
+[Unit]
+Description=Mount compatible local file patches over rootfs
+ConditionPathIsDirectory=/usr/lib/local-patches
+Before=lightdm.service biometryd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/local-patches mount
+ExecStop=/usr/libexec/local-patches umount
+
+[Install]
+WantedBy=multi-user.target

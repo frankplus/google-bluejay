@@ -1,0 +1,105 @@
+#!/bin/sh
+# Port-carried patched files mounted over the stock ones at boot.
+# From the volla-ansuz port (UBports community ports, Apache-2.0); bluejay
+# drops the repowerd part, since its fingerprint HAL drives the local HBM.
+#
+# A set is applied only if every file it replaces is still one of the files it
+# was made from, so an update that leaves them alone keeps working, while one
+# that touches them gets its own files back and simply doesn't have the local
+# patches rather than a shell or a display service that will not start.
+
+set -e
+
+root=/usr/lib/local-patches
+lomiri_qml=/usr/lib/aarch64-linux-gnu/lomiri/qml
+fingerprint_qml=/usr/lib/aarch64-linux-gnu/qt5/qml/Lomiri/Settings/Fingerprint
+biometryd=/usr/bin/biometryd
+libbiometry=/usr/lib/aarch64-linux-gnu/libbiometry.so.2.0.0
+
+mounted() {
+    awk -v path="$1" '$2 == path { found = 1 } END { exit !found }' /proc/mounts
+}
+
+# <target dir> <manifest>
+patch_applies() {
+    for path in $(awk '!/^#/ { print $2 }' "$2" | sort -u); do
+        if [ ! -e "$1/$path" ]; then
+            if grep -qxF "absent  $path" "$2"; then
+                continue
+            fi
+
+            echo "$1/$path is missing"
+            return 1
+        fi
+
+        if ! grep -qxF "$(md5sum "$1/$path" | cut -d' ' -f1)  $path" "$2"; then
+            echo "$1/$path is not a file these patches were made from"
+            return 1
+        fi
+    done
+}
+
+# <payload dir> <target dir>
+mount_patch() {
+    if mounted "$2"; then
+        echo "$2 is already patched"
+        return 0
+    fi
+
+    mount -t overlay local-patches -o "lowerdir=$1:$2" "$2"
+}
+
+# <payload file> <target file>
+bind_patch() {
+    if mounted "$2"; then
+        echo "$2 is already patched"
+        return 0
+    fi
+
+    mount --bind "$1" "$2"
+}
+
+case "$1" in
+    mount)
+        if patch_applies /usr/share/lomiri "$root/lomiri.manifest"; then
+            mount_patch "$root/lomiri" /usr/share/lomiri
+
+            # The patched QML needs plugin API that only these builds have. A
+            # shell already shipping it has no use for our older copies.
+            if grep -qa setHighBrightnessModeEnabled "$lomiri_qml/Powerd/libPowerd-qml.so"; then
+                echo "the installed QML plugins already know about the sensor"
+            else
+                mount_patch "$root/lomiri-qml" "$lomiri_qml"
+            fi
+        else
+            echo "leaving /usr/share/lomiri alone"
+        fi
+
+        if patch_applies "$fingerprint_qml" "$root/settings-fingerprint.manifest"; then
+            mount_patch "$root/settings-fingerprint" "$fingerprint_qml"
+        else
+            echo "leaving $fingerprint_qml alone"
+        fi
+
+        # The fingerprint HAL is AIDL-only, which needs biometryd's gbinder backend.
+        if grep -qa gbinder_client_transact_sync_reply "$libbiometry"; then
+            echo "the installed biometryd already talks to the AIDL HAL"
+        else
+            bind_patch "$root/biometryd/libbiometry.so.2.0.0" "$libbiometry"
+            bind_patch "$root/biometryd/biometryd" "$biometryd"
+        fi
+        ;;
+    umount)
+        # A running shell keeps the QML plugins mapped, so detach rather than
+        # fail and leave the rest of the patches in place.
+        for target in "$biometryd" "$libbiometry" "$fingerprint_qml" "$lomiri_qml" /usr/share/lomiri; do
+            while mounted "$target"; do
+                umount -l "$target" || break
+            done
+        done
+        ;;
+    *)
+        echo "usage: $0 mount|umount" >&2
+        exit 1
+        ;;
+esac

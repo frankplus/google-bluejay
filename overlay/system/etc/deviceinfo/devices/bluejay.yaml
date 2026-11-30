@@ -18,3 +18,10 @@ bluejay:
   RepowerdScriptPerfBoostSustained:
     - /usr/libexec/repowerd/sustained
   PulseaudioModulesDroid_ExtraCardArgs: "config=/run/bluejay-audio/audio_policy_configuration.xml"
+  # Under-display fingerprint, panel pixels, from the HAL's getSensorProps
+  # (x 540, y 1715, r 115). The HAL drives the local HBM spot itself
+  # (persist.vendor.udfps.lhbm_controlled_in_hal_supported), so no dimmer.
+  udfpLocationX: 540
+  udfpLocationY: 1715
+  udfpSensorRadius: 115
+  udfpLocalHBM: true

@@ -53,4 +53,11 @@ for p in kernel-patches/*.patch; do
 	fi
 done
 
+# Files from UBports merge request builds that /usr/libexec/local-patches
+# mounts at boot (under-display fingerprint). The build tools copy
+# <release>-overlay/system/ into the device tarball after overlay/.
+REL_OVERLAY="${deviceinfo_ubuntu_touch_release:-24.04-2.x}-overlay"
+rm -rf "$REL_OVERLAY"
+tools/local-patches-payload.sh workdir/downloads/local-patches "$REL_OVERLAY/system"
+
 ./build/build.sh "$@"

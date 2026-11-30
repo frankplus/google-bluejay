@@ -1,0 +1,7 @@
+# base: 1.2.0+0~20260528095307.161+ubports24.04.2~1.gbp54154c
+aacd1599e839a63f2e35371fd60cfe7b  Setup.qml
+ddf3aabf259f542207ad05fb75c0f66f  Setup.qml
+29b8d9e6b1df6e60beb0d6d6d6e8afd3  qmldir
+7f1cf2760d2c2d5eeb55e9cae2acac7e  qmldir
+absent  UDFPSComponent.qml
+85cb8444cfc0e283f7c22c608f77ac1c  UDFPSComponent.qml
