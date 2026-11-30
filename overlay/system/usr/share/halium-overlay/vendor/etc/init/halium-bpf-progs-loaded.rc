@@ -1,9 +1,19 @@
 # Halium does not start bpfloader (see load-bpf-programs in
-# /system/etc/init/hw/init.rc), so nothing sets bpf.progs_loaded. The A17
-# health HAL (HealthLoop::StartLoop) waits for that property before it enters
-# its event loop, and waits forever ("Waited %ds for bpf.progs_loaded"), while
-# the EPOLLWAKEUP wakeup source of its timerfd stays active: the phone never
-# suspends. Set it here. No programs are loaded, so the HAL logs "failed to load
-# BPF program" and reads power_supply uevents without the filter.
+# /system/etc/init/hw/init.rc; it aborts in the container), so nothing loads
+# the vendor BPF programs or sets bpf.progs_loaded.
+#
+# The A17 health HAL (HealthLoop::StartLoop) waits for bpf.progs_loaded before
+# it enters its event loop, forever, while the EPOLLWAKEUP wakeup source of its
+# timerfd stays active: the phone never suspends. Once running, it attaches
+# filterPowerSupplyEvents to its uevent socket; without the filter every
+# uevent wakes it, and the uevents of the suspend itself abort every attempt
+# (wakeup source epolldN:android.hardwar.NETLINK).
+#
+# Load that one program with bpftool, pinned where bpfloader would put it and
+# with the owner and mode the HAL needs, then set the property.
 on load-bpf-programs
+    mkdir /sys/fs/bpf/vendor 0750 root system
+    exec - root root -- /system/bin/bpftool prog load /vendor/etc/bpf/filterPowerSupplyEvents.o /sys/fs/bpf/vendor/prog_filterPowerSupplyEvents_skfilter_power_supply type socket
+    chown root system /sys/fs/bpf/vendor/prog_filterPowerSupplyEvents_skfilter_power_supply
+    chmod 0440 /sys/fs/bpf/vendor/prog_filterPowerSupplyEvents_skfilter_power_supply
     setprop bpf.progs_loaded 1
