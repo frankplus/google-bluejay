@@ -26,13 +26,14 @@ Works:
 
 Not working or not tested yet:
 
-- Fingerprint (biometryd needs an AIDL backend and the Lomiri UDFPS patches)
-- MMS (empty APN), VoLTE, eSIM
+- Fingerprint: biometryd reaches the Goodix HAL and the shell shows the
+  sensor (MR builds mounted by `local-patches`); enrollment not tested yet
+- Suspend: no longer blocked by the health HAL; not yet measured unplugged
+- MMS (the APN database gives one combined APN; not tested), VoLTE, eSIM
 - GPS fix (the HAL connects; not tested outdoors)
 - aptX (investigated, not shipped)
 - Permission services (trust-stored for camera and PulseAudio) break when
   their peer service restarts; restart them by hand
-- Failed units on every boot: apparmor, biometryd, console-setup
 
 The full bring-up log, with root causes, is in
 [docs/porting-notes.md](docs/porting-notes.md).
@@ -67,7 +68,7 @@ Only slot `b` has been tested.
 | `overlay/system/` | Files for the rootfs: systemd units and drop-ins, ofono, PulseAudio, repowerd, usb-moded, lxc-android-config hooks |
 | `overlay/system/usr/share/halium-overlay/` | Files bind-mounted into the Android container (vendor init rc, linker config, `libcamera_metadata.so`) |
 | `packages/radio16/` | Build of libgbinder-radio and ofono-binder-plugin with HIDL radio@1.6 |
-| `tools/` | Input fetching, stock blob extraction, image builder, KMI check, LP metadata dump |
+| `tools/` | Input fetching, stock blob extraction, fingerprint patch payload, image builder, KMI check, LP metadata dump |
 | `test/` | RAM-only test boot images and the debug rootfs overlay (ssh over USB) |
 | `docs/` | Porting notes, research, and reference data from the stock firmware |
 | `PINNED-INPUTS.md` | Every external input with its version and hash |
@@ -187,6 +188,16 @@ ofono, PulseAudio, repowerd, usb-moded) and `packages/radio16`.
 - bluebinder closing a reconnected HAL without init (worked around by
   `bluejay-bluebinder-watch`): mer-hybris bluebinder.
 - trust-store reconnect after a peer restart: UBports trust-store.
+- `bpf.progs_loaded` never set because Halium skips bpfloader, which stalls
+  the A17 health HAL and blocks suspend
+  (`halium-overlay/vendor/etc/init/halium-bpf-progs-loaded.rc`): Halium
+  (android_system_core init.rc) or lxc-android-config.
+- `wipe-aa-cache-on-channel-switch.py` exiting 1 on images without a
+  system-image build number, which fails apparmor.service:
+  lxc-android-config.
+- `touch-syslog` without `missingok`: lxc-android-config.
+- Fingerprint: biometryd MR 54, lomiri MR 338, lomiri-settings-components
+  MR 48 (all open); drop `local-patches` once they ship.
 - The port itself: UBports community ports
   (`community-ports/android16/google-pixel-6a/google-bluejay`) once it builds
   in their CI.
@@ -194,5 +205,6 @@ ofono, PulseAudio, repowerd, usb-moded) and `packages/radio16`.
 ## License
 
 Apache-2.0 (see `LICENSE`). Parts of `overlay/` and `ramdisk-overlay/` come
-from the UBports `google-zumapro` port, under the same license. The kernel
+from the UBports `google-zumapro` port, and `local-patches` with its
+manifests from the `volla-ansuz` port, under the same license. The kernel
 patch is GPL-2.0, like the kernel.

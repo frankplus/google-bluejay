@@ -494,3 +494,35 @@ GTI offload nodes on bluejay. Touch input has not been verified by hand yet.
   - `boot.img`: same header and cmdline, identical ramdisk contents, identical kernel config and `Module.symvers`. The kernel bytes differ only in ThinLTO `.llvm.<hash>` symbol suffixes, which depend on the build directory.
   - `ubuntu.img`: every file changed by hand on the phone since the first flash is byte-identical in the new image, including the radio@1.6 binaries. Only the package changelogs differ (build date), and `/etc/fstab`, which the initramfs rewrites at boot.
   - The new image has not been flashed yet.
+
+### 2026-11-30 — Suspend blocker, failed units, fingerprint stack
+
+- **Suspend:** `suspend_stats` showed 0 attempts after 3 days. repowerd releases its wakelock and enables
+  Android autosuspend (`enableAutosuspend(token)`; `false` = already started), but two kernel wakeup sources
+  stayed active: `dwc3-otg` (USB cable; expected) and `epolld2:…[timerfd105:android.hardwar]`, the health
+  HAL (`android.hardware.health-service.gs101`). debuggerd: stuck in `HealthLoop::StartLoop` →
+  `WaitForProperty("bpf.progs_loaded", "1")`, which Halium never sets because it comments out
+  `exec_start bpfloader`. The timerfd's EPOLLWAKEUP source stays active while it waits. Fix:
+  `halium-bpf-progs-loaded.rc` (`on load-bpf-programs` → `setprop bpf.progs_loaded 1`). After a reboot the
+  HAL runs its loop and the wakeup source is idle. Measuring real suspend needs the cable unplugged (ssh
+  over WiFi works).
+- **Failed units:** apparmor failed because lxc-android-config's `wipe-aa-cache-on-channel-switch.py`
+  (ExecStartPre) exits 1 when `channel.ini` has no `build_number` (fastboot-flashed image), so no profile
+  in /etc/apparmor.d was loaded at boot. Drop-in ignores its status; 159 profiles load. console-setup and
+  dpkg-db-backup: skipped when their directory is read-only. logrotate: `touch-syslog` lacks `missingok`
+  for the rsyslog files UT doesn't have. `systemctl --failed` is empty after a reboot.
+- **Mobile data:** after the SIM was reinserted the connectivity setting was off; once on, it is saved
+  (`~/.config/connectivity-service/config.ini`) and data came back by itself after the reboot.
+- **MMS:** the LineageOS APN database ofono provisions from has one combined APN
+  (`type="default,supl,mms"`), so the MMSC is on the internet context; the empty MMS context is a placeholder.
+  Not tested with a real MMS.
+- **Fingerprint:** with biometryd MR 54 (libgbinder AIDL backend) biometryd starts and opens a session with
+  the Goodix HAL (`getSensorProps: x:540, y:1715, r:115`). The HAL drives the local HBM spot itself
+  (`persist.vendor.udfps.lhbm_controlled_in_hal_supported`). Shell and settings side: lomiri MR 338 and
+  lomiri-settings-components MR 48, mounted at boot by the volla-ansuz `local-patches` mechanism (manifests
+  match our rootfs exactly), payload from `tools/local-patches-payload.sh`. `/dev/goodix_fp` and
+  `/dev/fth_fd` were root 0600 (host udev resets the vendor rc's chown); udev rule added. Enrollment not
+  tested yet.
+- **Radio upstream:** mer-hybris/ofono-binder-plugin PR #101 (opened 2026-11-29 by another contributor)
+  contains the same setupDataCall_1_6 fix as our patch 0010, plus a voice call API change for IRadio 1.6.
+  No duplicate PR; building #101 to test it on bluejay and report there.

@@ -17,6 +17,7 @@ downloads the files and checks their hashes; `build.sh` and
 | ofono-binder-plugin | `github.com/mer-hybris/ofono-binder-plugin`, branch `radio_1_6` | `1f3d296bc6` |
 | UBports packaging | `gitlab.com/ubports/development/core/packaging/{libgbinder-radio,ofono-binder-plugin}`, branch `ubports/latest` | `cd636f2871b5`, `3d2afb0b64ad` |
 | UBports archive key | `http://repo.ubports.com/keyring.gpg` | SHA-256 `b9834f239d7eef9c919292b454f4ecb5098b969704cdc6ea91d5ccc652bce0ca` |
+| Fingerprint MR builds | repo.ubports.com pool: biometryd MR 54 `0.4.0+0~20260926150018.3`, lomiri MR 338 `0.5.0+0~20260925130945.3`, lomiri-settings-components MR 48 `1.2.0+0~20260604155504.25` | SHA-256 per .deb in `tools/local-patches-payload.sh` |
 
 Not pinned: the build dependencies the radio packages install from the live
 `repo.ubports.com` 24.04-2.x archive, and the clang/mkbootimg/avb downloads of
