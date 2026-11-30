@@ -1,0 +1,9 @@
+# Halium does not start bpfloader (see load-bpf-programs in
+# /system/etc/init/hw/init.rc), so nothing sets bpf.progs_loaded. The A17
+# health HAL (HealthLoop::StartLoop) waits for that property before it enters
+# its event loop, and waits forever ("Waited %ds for bpf.progs_loaded"), while
+# the EPOLLWAKEUP wakeup source of its timerfd stays active: the phone never
+# suspends. Set it here. No programs are loaded, so the HAL logs "failed to load
+# BPF program" and reads power_supply uevents without the filter.
+on load-bpf-programs
+    setprop bpf.progs_loaded 1
