@@ -1,0 +1,51 @@
+From: Francesco Pham <pham.francesco@gmail.com>
+Subject: [PATCH] PM: console: add pm_no_vt_switch boot parameter
+
+pm_prepare_console() switches to the suspend VT on every suspend attempt
+unless a display driver has registered pm_vt_switch_required(dev, false).
+On Halium nothing does (the display is driven by the Android hwcomposer),
+so each attempt moves seat0 off the graphical session's VT and back.
+logind reports the user as "online" instead of "active" for that moment;
+obexd then unregisters and re-registers its Bluetooth profiles, the
+resulting HCI commands reach the Android Bluetooth HAL, which takes a
+wakelock, and Android 16's system_suspend aborts the suspend
+("userspace-abort").
+
+pm_no_vt_switch on the command line skips the switch.
+
+Signed-off-by: Francesco Pham <pham.francesco@gmail.com>
+---
+diff --git a/kernel/power/console.c b/kernel/power/console.c
+index fcdf0e14a..81952cb5f 100644
+--- a/kernel/power/console.c
++++ b/kernel/power/console.c
+@@ -104,11 +104,29 @@ EXPORT_SYMBOL(pm_vt_switch_unregister);
+  * resume look a little prettier (and suspend too, but that's usually hidden,
+  * e.g. when closing the lid on a laptop).
+  */
++/*
++ * pm_no_vt_switch: never switch to the suspend console. With no display driver
++ * on pm_vt_switch_list the kernel switches VT on every suspend attempt, which
++ * logind sees as the graphical session going inactive and back (Halium: the
++ * display is driven by hwcomposer, not by a VT).
++ */
++static bool pm_vt_switch_disabled;
++
++static int __init pm_no_vt_switch_setup(char *str)
++{
++	pm_vt_switch_disabled = true;
++	return 1;
++}
++__setup("pm_no_vt_switch", pm_no_vt_switch_setup);
++
+ static bool pm_vt_switch(void)
+ {
+ 	struct pm_vt_switch *entry;
+ 	bool ret = true;
+ 
++	if (pm_vt_switch_disabled)
++		return false;
++
+ 	mutex_lock(&vt_switch_mutex);
+ 	if (list_empty(&pm_vt_switch_list))
+ 		goto out;
