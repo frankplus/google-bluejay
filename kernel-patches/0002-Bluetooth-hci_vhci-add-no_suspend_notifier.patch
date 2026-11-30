@@ -1,0 +1,57 @@
+From: Francesco Pham <pham.francesco@gmail.com>
+Subject: [PATCH] Bluetooth: hci_vhci: add no_suspend_notifier parameter
+
+On Halium the controller behind vhci (bluebinder) is driven by the Android
+Bluetooth HAL, which handles suspend on its own. The HCI suspend notifier
+still sends its commands (scan disable, event filters) on every suspend
+attempt. They go through the HAL, which takes bthal_wakelock for them, and
+Android's system_suspend service then aborts the attempt with the
+"userspace-abort" wakeup source: the device never suspends while
+Bluetooth is on.
+
+hci_vhci.no_suspend_notifier=1 sets HCI_QUIRK_NO_SUSPEND_NOTIFIER on the
+vhci controllers. The default keeps the current behaviour.
+
+Signed-off-by: Francesco Pham <pham.francesco@gmail.com>
+---
+diff --git a/drivers/bluetooth/hci_vhci.c b/drivers/bluetooth/hci_vhci.c
+index 44dc91555..893523e84 100644
+--- a/drivers/bluetooth/hci_vhci.c
++++ b/drivers/bluetooth/hci_vhci.c
+@@ -31,6 +31,15 @@
+ 
+ static bool amp;
+ 
++/*
++ * Halium: with bluebinder the controller behind vhci is driven by the Android
++ * Bluetooth HAL, which handles suspend itself. The HCI commands that the
++ * suspend notifier sends on every suspend attempt go through the HAL, which
++ * takes a wakelock for them, and Android's suspend service aborts the
++ * attempt. Let the userspace driver opt out of the notifier.
++ */
++static bool no_suspend_notifier;
++
+ struct vhci_data {
+ 	struct hci_dev *hdev;
+ 
+@@ -337,6 +346,9 @@ static int __vhci_create_device(struct vhci_data *data, __u8 opcode)
+ 
+ 	set_bit(HCI_QUIRK_VALID_LE_STATES, &hdev->quirks);
+ 
++	if (no_suspend_notifier)
++		set_bit(HCI_QUIRK_NO_SUSPEND_NOTIFIER, &hdev->quirks);
++
+ 	if (hci_register_dev(hdev) < 0) {
+ 		BT_ERR("Can't register HCI device");
+ 		hci_free_dev(hdev);
+@@ -601,6 +613,10 @@ module_misc_device(vhci_miscdev);
+ module_param(amp, bool, 0644);
+ MODULE_PARM_DESC(amp, "Create AMP controller device");
+ 
++module_param(no_suspend_notifier, bool, 0644);
++MODULE_PARM_DESC(no_suspend_notifier,
++		 "Do not run the HCI suspend notifier (controller handles suspend)");
++
+ MODULE_AUTHOR("Marcel Holtmann <marcel@holtmann.org>");
+ MODULE_DESCRIPTION("Bluetooth virtual HCI driver ver " VERSION);
+ MODULE_VERSION(VERSION);

@@ -17,7 +17,7 @@ deviceinfo_kernel_image_target="Image.lz4"
 deviceinfo_kernel_defconfig="gki_defconfig halium.config"
 deviceinfo_kernel_localversion="-android14-11"
 deviceinfo_kernel_disable_modules="true"
-deviceinfo_kernel_cmdline="bootconfig systempart=/dev/mapper/system rfkill.hal_owned=nitrous_bluetooth"
+deviceinfo_kernel_cmdline="bootconfig systempart=/dev/mapper/system rfkill.hal_owned=nitrous_bluetooth hci_vhci.no_suspend_notifier=1"
 
 deviceinfo_ramdisk_compression="lz4"
 deviceinfo_flash_pagesize="2048"
